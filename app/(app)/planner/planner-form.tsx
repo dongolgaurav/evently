@@ -4,7 +4,6 @@ import { useActionState, useMemo, useState } from "react";
 import { AgentRunPanel, initialRun, reduceRun, type RunState } from "@/components/agent-run";
 import type { StreamEvent } from "@/lib/agents/trace";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createPlan } from "@/lib/actions";
 import { buildTemplatePlan } from "@/lib/plan/template";
 import { CATEGORIES, type FundingSource } from "@/lib/types";
@@ -26,7 +25,6 @@ export function PlannerForm({ roster, initial, ai }: { roster: RosterMember[]; i
   const [venue, setVenue] = useState("");
   const [location, setLocation] = useState(initial.location);
   const [run, setRun] = useState<RunState | null>(null);
-  const router = useRouter();
   const [attendees, setAttendees] = useState(String(initial.attendees || ""));
   const [budget, setBudget] = useState(String(initial.budget || ""));
   const [concept, setConcept] = useState(initial.concept);
@@ -93,7 +91,9 @@ export function PlannerForm({ roster, initial, ai }: { roster: RosterMember[]; i
           current = reduceRun(current, event);
           setRun(current);
           if (event.type === "done") {
-            router.push(`/events/${event.eventId}?tab=workflow`);
+            // A full page load, so the sidebar's AI-plan count and event list update too.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload is intended here
+            window.location.href = `/events/${event.eventId}?tab=workflow`;
             return;
           }
         }
