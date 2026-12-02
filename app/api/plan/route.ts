@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
         } catch (error) {
           console.error("Planning workflow failed:", error);
           source = "template";
-          plan = buildTemplatePlan(input);
+          plan = sanitizePlan(buildTemplatePlan(input), input);
           trace = {
             engine: "template",
             model: MODEL(),
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
       } else {
         source = "template";
         emit({ type: "start", model: null, engine: "template" });
-        plan = buildTemplatePlan(input);
+        plan = sanitizePlan(buildTemplatePlan(input), input);
         trace = {
           engine: "template",
           model: null,

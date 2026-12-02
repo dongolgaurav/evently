@@ -288,6 +288,12 @@ export async function runPlanningWorkflow(input: WorkflowInput, emit: (e: Stream
     return step<Partial<S>>(
       "scheduler",
       async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const daysLeft = s.input.eventDate ? Math.round((Date.parse(s.input.eventDate) - Date.parse(today)) / 86_400_000) : null;
+        const timing =
+          daysLeft === null
+            ? ""
+            : `\nToday is ${today} and the event is ${daysLeft} days away. No task may be due before today: every days_before must be ${daysLeft} or less, so compress the phases into the time left${daysLeft < 21 ? " and name them by the time left (for example \"This week\")" : ""}.`;
         const fixes = s.review && !s.review.approved ? `\n\nThe Risk Reviewer rejected your previous draft. Fix every issue:\n- ${s.review.issues.join("\n- ")}` : "";
         const plan = await llm("medium")
           .withStructuredOutput(ScheduleSchema, { name: "event_plan" })
@@ -299,7 +305,7 @@ export async function runPlanningWorkflow(input: WorkflowInput, emit: (e: Stream
 - Turn findings into tasks: weather backup plan or rain venue when the Weather Scout says one is needed, date conflicts from the Calendar Scout, and sponsorship outreach tasks when a sponsorship plan exists.
 - timeline is the day-of run of show in 24-hour HH:MM, 6-10 entries, starting with setup and ending with clean-up.
 - compliance lists approvals student events commonly need; describe what to check and which office usually handles it. Never invent form numbers or policies.
-- Be specific to this event; no generic filler.`,
+- Be specific to this event; no generic filler.${timing}`,
             ),
             new HumanMessage(ctx(s) + fixes),
           ]);
@@ -411,9 +417,11 @@ export async function runPlanningWorkflow(input: WorkflowInput, emit: (e: Stream
   return { plan, trace };
 }
 
-/** Make a plan safe to store: valid member ids, whole numbers, valid times. */
+/** Make a plan safe to store: valid member ids, whole numbers, valid times, no due dates already past. */
 export function sanitizePlan(plan: Plan, input: PlanInput): Plan {
   const ids = new Set(input.members.map((m) => m.id));
+  const today = new Date().toISOString().slice(0, 10);
+  const daysLeft = input.eventDate ? Math.round((Date.parse(input.eventDate) - Date.parse(today)) / 86_400_000) : Infinity;
   const seen = new Set<string>();
   return {
     ...plan,
@@ -423,7 +431,7 @@ export function sanitizePlan(plan: Plan, input: PlanInput): Plan {
       tasks: p.tasks.map((t) => ({
         ...t,
         title: t.title.slice(0, 200),
-        days_before: Math.round(t.days_before),
+        days_before: Math.min(Math.round(t.days_before), Math.max(0, daysLeft)),
         assignee_id: t.assignee_id && ids.has(t.assignee_id) ? t.assignee_id : null,
       })),
     })),
